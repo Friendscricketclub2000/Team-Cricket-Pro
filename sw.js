@@ -1,6 +1,8 @@
-// Always try the internet first, so GitHub updates appear; use the saved copy only when offline.
-const CACHE='fcc-v1';
-self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin)return;const key=r.mode==='navigate'?'./index.html':r;
-e.respondWith(fetch(r).then(res=>{if(res.ok){const copy=res.clone();e.waitUntil(caches.open(CACHE).then(c=>c.put(key,copy)))}return res}).catch(async()=>(await caches.match(key))||Response.error()))});
+// App files: internet first, saved copy when offline. Versioned libraries: saved copy first.
+const CACHE='fcc-v2',SHELL=['./index.html','manifest.json','icon-192.png'],LIBS=["https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js", "https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js", "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js", "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js", "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js"];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>Promise.allSettled([...SHELL,...LIBS].map(u=>c.add(u)))))});
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('fcc-')&&n!==CACHE).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url),save=(key,res)=>{if(res.ok){const copy=res.clone();e.waitUntil(caches.open(CACHE).then(c=>c.put(key,copy)))}return res};if(r.method!=='GET')return;
+if(LIBS.includes(r.url)||r.url.startsWith('https://www.gstatic.com/firebasejs/'))return e.respondWith(caches.match(r.url).then(hit=>hit||fetch(r).then(res=>save(r.url,res))));
+if(u.origin!==location.origin)return;const key=r.mode==='navigate'?'./index.html':r;
+e.respondWith(fetch(r).then(res=>save(key,res)).catch(async()=>(await caches.match(key))||Response.error()))});
